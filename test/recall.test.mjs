@@ -100,6 +100,18 @@ test("a prompt carries a hidden recall note only when something bears on it", as
       },
     };
     assert.equal(await onStart({ prompt: "Clone mstr-test-scripts again over SSH." }, context), undefined);
+
+    // Pi 1.x fires this for a custom message that starts a run too, and such an event
+    // carries no prompt at all. Recall answers what somebody asked: the only custom
+    // message here is the note this handler attaches, so a search would be of our own
+    // recall text. `messageType` is absent on the older event shape, which still reads
+    // as a prompt.
+    assert.equal(
+      await onStart({ messageType: "custom", message: { customType: RECALL_TYPE, content: "clone mstr-test-scripts" } }),
+      undefined,
+    );
+    const user = await onStart({ messageType: "user", prompt: "Clone mstr-test-scripts over SSH." });
+    assert.equal(user.message.customType, RECALL_TYPE);
   });
 });
 

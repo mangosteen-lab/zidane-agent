@@ -163,6 +163,12 @@ export function recallExtension({ memory, local, logger }) {
     hidden: true,
     factory: (pi) => {
       pi.on("before_agent_start", async (event, context) => {
+        // Pi 1.x fires this for a custom message that starts a run as well as for a
+        // person's prompt, and a custom event carries no `prompt` at all. Recall is
+        // for what somebody asked: the only custom message in this agent is the one
+        // this handler itself attaches, so matching on it would search for our own
+        // recall text.
+        if (event.messageType && event.messageType !== "user") return undefined;
         const found = await attempt("prompt", String(event.prompt ?? "").slice(0, MAX_QUERY), inContext(context));
         if (!found) return undefined;
         const ids = identifiers(found);
