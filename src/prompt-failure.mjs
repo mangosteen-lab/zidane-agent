@@ -31,8 +31,85 @@ const KINDS = [
   ["no_model", /unknown pi model|model not found|no model (?:configured|selected)|unknown provider/i],
 ];
 
-/** `retry-after: 30`, or a provider saying it in prose. Seconds, and only if sane. */
-function retryAfterSeconds(text) {
+/**
+ * The response headers the provider refused us with, as a plain lowercase map.
+ *
+ * Pi's provider errors carry `status` and a `Headers`, which is where the only
+ * authoritative answer to "when does this lift?" lives. A plain object is accepted too
+ * so a wrapped or re-thrown error still gives up what it has.
+ */
+function headersOf(error) {
+  const raw = error?.headers ?? error?.response?.headers;
+  if (!raw) return {};
+  const found = {};
+  if (typeof raw.forEach === "function" && typeof raw.get === "function") {
+    raw.forEach((value, key) => { found[String(key).toLowerCase()] = String(value); });
+    return found;
+  }
+  if (typeof raw === "object") {
+    for (const [key, value] of Object.entries(raw)) found[key.toLowerCase()] = String(value);
+  }
+  return found;
+}
+
+/**
+ * One header value as a number of seconds from now, in the three shapes providers use.
+ *
+ * `retry-after` is seconds or an HTTP date; Anthropic's `…-reset` headers are RFC3339
+ * timestamps; OpenAI's are Go durations (`6m0s`, `1.5s`, `100ms`). A value that parses
+ * to nothing returns 0, which the caller reads as "this header said nothing".
+ */
+function headerSeconds(value) {
+  if (!value) return 0;
+  const text = String(value).trim();
+  if (/^\d+(\.\d+)?$/.test(text)) return Math.ceil(Number(text));
+  const duration = /^(?:(\d+(?:\.\d+)?)h)?(?:(\d+(?:\.\d+)?)m(?!s))?(?:(\d+(?:\.\d+)?)s)?(?:(\d+(?:\.\d+)?)ms)?$/.exec(text);
+  if (duration && duration.slice(1).some(Boolean)) {
+    const [hours, minutes, seconds, millis] = duration.slice(1).map((part) => Number(part || 0));
+    return Math.ceil(hours * 3_600 + minutes * 60 + seconds + millis / 1_000);
+  }
+  const at = Date.parse(text);
+  return Number.isNaN(at) ? 0 : Math.ceil((at - Date.now()) / 1_000);
+}
+
+/**
+ * Headers worth asking, soonest-wins.
+ *
+ * `retry-after` is what a provider says when it means it. The `*-reset` headers are
+ * what it publishes anyway, and on a 429 they are the window that has to pass. Reading
+ * the smallest positive one is deliberate: being told the tokens budget resets in six
+ * minutes and the requests budget in one means we are free again in one.
+ */
+const WAIT_HEADERS = [
+  "retry-after-ms",
+  "retry-after",
+  "anthropic-ratelimit-unified-reset",
+  "anthropic-ratelimit-requests-reset",
+  "anthropic-ratelimit-tokens-reset",
+  "x-ratelimit-reset-requests",
+  "x-ratelimit-reset-tokens",
+  "x-ratelimit-reset",
+];
+
+/**
+ * When the provider will serve this agent again, in seconds, or 0 when it did not say.
+ *
+ * **This is why there is no probe.** Nobody publishes an "am I still limited?" endpoint,
+ * and the nearest things — a models list, a token count — are metered in a different
+ * bucket, so a 200 from one proves nothing about inference. What providers do publish
+ * is the reset, on the very response that refused us. It costs no request and no token,
+ * and it is exact. When it is absent, the honest answer is silence: a guessed window
+ * would have the console announce a recovery that never happened.
+ */
+function retryAfterSeconds(error, text) {
+  const headers = headersOf(error);
+  const stated = WAIT_HEADERS
+    .map((name) => (name === "retry-after-ms"
+      ? Math.ceil(Number(headers[name]) / 1_000) || 0
+      : headerSeconds(headers[name])))
+    .filter((seconds) => Number.isFinite(seconds) && seconds > 0 && seconds <= 86_400);
+  if (stated.length) return Math.min(...stated);
+  // Nothing structured. Some providers only say it in the body they refused with.
   const found = /retry[\s_-]?after["'\s:=]*(\d{1,6})|try again in (\d{1,6})\s*(?:seconds|secs|s)\b/i.exec(text);
   const seconds = Number(found?.[1] ?? found?.[2]);
   return Number.isInteger(seconds) && seconds > 0 && seconds <= 86_400 ? seconds : 0;
@@ -53,7 +130,7 @@ export function describeFailure(error) {
   const status = Number(error?.status ?? error?.statusCode ?? error?.response?.status);
   const haystack = Number.isInteger(status) ? `${status} ${message}` : message;
   const reason = KINDS.find(([, pattern]) => pattern.test(haystack))?.[0] ?? "error";
-  const retryAfter = retryAfterSeconds(haystack);
+  const retryAfter = retryAfterSeconds(error, haystack);
   // Named for the frame it goes into: `PROMPT_DONE` has always carried `error`, and a
   // second name for the same string would be one more thing to keep in step.
   return { reason, error: message, ...(retryAfter ? { retry_after_seconds: retryAfter } : {}) };
