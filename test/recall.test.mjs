@@ -8,12 +8,12 @@ import { MemoryStore } from "../src/memory.mjs";
 import { RECALL_TYPE, recallExtension, recallGuidance, terms } from "../src/recall.mjs";
 
 const CLONE_FIX =
-  "Triggered QA multi-tenant API gateway search run. Initial clone of `qhu/mstr-test-scripts` failed due to "
+  "Triggered QA multi-tenant API gateway search run. Initial clone of `acme/mstr-test-scripts` failed due to "
   + "SSH publickey permission. User said to use `GITHUB_PRIVATE_RSA` as the private Git RSA key; after "
   + "configuring that, triggered the job.";
 
 const CLONE_ERROR =
-  "Cloning into 'mstr-test-scripts'...\ngit@tec-l-1203160.labs.microstrategy.com: Permission denied (publickey).\n"
+  "Cloning into 'mstr-test-scripts'...\ngit@git.example.com: Permission denied (publickey).\n"
   + "fatal: Could not read from remote repository.\n\nCommand exited with code 128";
 
 async function fixture(callback) {
@@ -41,8 +41,8 @@ async function fixture(callback) {
 }
 
 test("terms drop filler and keep a compound whole as well as in parts", () => {
-  const found = terms("Use the `qhu/mstr-test-scripts` repo, exited with code 128");
-  assert.ok(found.has("mstr-test-scripts") && found.has("mstr") && found.has("scripts") && found.has("qhu"));
+  const found = terms("Use the `acme/mstr-test-scripts` repo, exited with code 128");
+  assert.ok(found.has("mstr-test-scripts") && found.has("mstr") && found.has("scripts") && found.has("acme"));
   for (const filler of ["use", "the", "with", "exited", "code", "128"]) assert.equal(found.has(filler), false);
 });
 
@@ -51,7 +51,7 @@ test("a failed tool is answered with the memory and knowledge that solved it bef
     const content = [{ type: "text", text: CLONE_ERROR }];
     const event = {
       type: "tool_result", toolName: "bash", isError: true, content,
-      input: { command: "git clone ssh://git@tec-l-1203160.labs.microstrategy.com:22222/qhu/mstr-test-scripts.git" },
+      input: { command: "git clone ssh://git@git.example.com:22222/acme/mstr-test-scripts.git" },
     };
     const result = await handlers.get("tool_result")(event);
     // The error the model was going to read is still there, first.

@@ -107,7 +107,7 @@ test("\\watch carries the person's own interval, and needs no skill installed", 
 test("\\checkout asks for the repository through checkout_repo", async () => {
   const root = await skillRoot([]);
   try {
-    const url = "ssh://git@tec-l-1203160.labs.microstrategy.com:22222/qhu/IServerDev.git";
+    const url = "ssh://git@git.example.com:22222/acme/IServerDev.git";
     const plain = await expandCommand(`\\checkout ${url}`, root);
     assert.equal(plain.skill, "\\checkout");
     assert.match(plain.text, new RegExp(`checkout_repo with url: "${url.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"`));

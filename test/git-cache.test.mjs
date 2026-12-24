@@ -14,9 +14,9 @@ import { prepareSandbox, sandboxEnvironment } from "../src/sandbox.mjs";
 
 test("the remote URLs people actually use map to one mirror per repository", () => {
   const cases = [
-    ["ssh://git@tec-l-1203160.labs.microstrategy.com:22222/qhu/IServerDev.git", "tec-l-1203160.labs.microstrategy.com/qhu/iserverdev.git", "IServerDev"],
-    ["http://tec-l-1203160.labs.microstrategy.com/qhu/IServerDev.git", "tec-l-1203160.labs.microstrategy.com/qhu/iserverdev.git", "IServerDev"],
-    ["https://tec-l-1203160.labs.microstrategy.com/qhu/IServerDev", "tec-l-1203160.labs.microstrategy.com/qhu/iserverdev.git", "IServerDev"],
+    ["ssh://git@git.example.com:22222/acme/IServerDev.git", "git.example.com/acme/iserverdev.git", "IServerDev"],
+    ["http://git.example.com/acme/IServerDev.git", "git.example.com/acme/iserverdev.git", "IServerDev"],
+    ["https://git.example.com/acme/IServerDev", "git.example.com/acme/iserverdev.git", "IServerDev"],
     ["git@github.com:mstr-kiai/history-list-migrator.git", "github.com/mstr-kiai/history-list-migrator.git", "history-list-migrator"],
     ["https://github.com/mstr-kiai/history-list-migrator.git/", "github.com/mstr-kiai/history-list-migrator.git", "history-list-migrator"],
     ["https://x-access-token:secret@gitlab.example.com/group/sub/Project.git", "gitlab.example.com/group/sub/project.git", "Project"],
